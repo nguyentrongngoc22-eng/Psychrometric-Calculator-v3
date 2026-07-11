@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>HVAC Psychrometric Calculator</title>
+<style>
+:root{
+  --bg:#f3f6fb;--card:#fff;--text:#0f172a;--muted:#64748b;--line:#dbe3ee;
+  --accent:#2563eb;--ok:#047857;--warn:#b45309;--bad:#b91c1c
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:820px;margin:auto;padding:16px 14px 34px}
+.header{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+h1{font-size:24px;line-height:1.25;margin:4px 0 6px}
+.sub{font-size:14px;color:var(--muted);line-height:1.5}
+.lang{width:155px;flex:0 0 155px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 4px 16px rgba(15,23,42,.04)}
+.input-line{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.8fr);gap:10px;align-items:end;margin-bottom:12px}
+label{display:block;font-size:13px;font-weight:750;margin-bottom:6px}
+select,input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--text);font-size:16px}
+select:focus,input:focus{outline:2px solid #93c5fd;border-color:var(--accent)}
+.unit{font-size:12px;color:var(--muted);margin-top:5px;min-height:18px}
+button{width:100%;border:0;border-radius:12px;padding:13px 16px;background:var(--accent);color:#fff;font-size:16px;font-weight:800;cursor:pointer}
+button:active{transform:translateY(1px)}
+.error{display:none;background:#fef2f2;color:var(--bad);border:1px solid #fecaca;border-radius:10px;padding:10px 12px;margin-top:12px;font-size:14px;line-height:1.45}
+.result-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.metric{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fbfdff}
+.metric .k{font-size:12px;color:var(--muted);margin-bottom:5px}
+.metric .v{font-size:20px;font-weight:800}
+.metric .u{font-size:11px;color:var(--muted);margin-left:3px}
+.status{margin-top:12px;padding:10px 12px;border-radius:10px;font-size:14px;line-height:1.45}
+.status.ok{background:#ecfdf5;color:var(--ok);border:1px solid #a7f3d0}
+.status.warn{background:#fff7ed;color:var(--warn);border:1px solid #fed7aa}
+.footer{font-size:12px;color:var(--muted);line-height:1.55}
+@media(min-width:700px){.result-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){
+  .header{display:block}.lang{width:100%;margin-top:10px}.input-line{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div>
+      <h1 id="title">Máy tính không khí ẩm HVAC</h1>
+      <div id="subtitle" class="sub">Chọn bất kỳ 2 thông số độc lập, nhập giá trị và tính toàn bộ trạng thái không khí.</div>
+    </div>
+    <select id="language" class="lang" aria-label="Language">
+      <option value="vi">Tiếng Việt</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+
+  <div class="card">
+    <div class="input-line">
+      <div>
+        <label id="labelSelect1" for="prop1">Thông số thứ nhất</label>
+        <select id="prop1"></select>
+      </div>
+      <div>
+        <label id="labelValue1" for="value1">Giá trị</label>
+        <input id="value1" type="number" step="0.01" inputmode="decimal">
+        <div id="unit1" class="unit"></div>
+      </div>
+    </div>
+
+    <div class="input-line">
+      <div>
+        <label id="labelSelect2" for="prop2">Thông số thứ hai</label>
+        <select id="prop2"></select>
+      </div>
+      <div>
+        <label id="labelValue2" for="value2">Giá trị</label>
+        <input id="value2" type="number" step="0.01" inputmode="decimal">
+        <div id="unit2" class="unit"></div>
+      </div>
+    </div>
+
+    <div style="margin:4px 0 12px">
+      <label id="pressureLabel" for="pressure">Áp suất khí quyển</label>
+      <input id="pressure" type="number" value="101.325" step="0.001" inputmode="decimal">
+      <div id="pressureUnit" class="unit">kPa — giá trị mặc định gần mực nước biển</div>
+    </div>
+
+    <button id="calc">Tính toán</button>
+    <div id="error" class="error"></div>
+  </div>
+
+  <div class="card">
+    <h2 id="resultTitle" style="font-size:18px;margin:0 0 12px">Kết quả</h2>
+    <div id="results" class="result-grid"></div>
+    <div id="status" class="status ok">Chọn hai thông số và nhập giá trị.</div>
+  </div>
+
+  <div id="footer" class="card footer"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const i18n = {
+  vi:{
+    title:"Máy tính không khí ẩm HVAC",
+    subtitle:"Chọn bất kỳ 2 thông số độc lập, nhập giá trị và tính toàn bộ trạng thái không khí.",
+    select1:"Thông số thứ nhất", select2:"Thông số thứ hai", value:"Giá trị",
+    pressure:"Áp suất khí quyển", pressureUnit:"kPa — giá trị mặc định gần mực nước biển",
+    calc:"Tính toán", results:"Kết quả",
+    defaultStatus:"Chọn hai thông số và nhập giá trị.",
+    footer:"<strong>Lưu ý:</strong> Có thể chọn bất kỳ hai thông số trong danh sách. Một số cặp không độc lập về mặt toán học, ví dụ <strong>Điểm sương + Áp suất hơi nước</strong> hoặc <strong>Humidity Ratio W + Áp suất hơi nước</strong>. Khi đó phần mềm sẽ báo không đủ dữ liệu để xác định duy nhất trạng thái không khí.",
+    duplicate:"Hai dropdown phải chọn hai thông số khác nhau.",
+    fill:"Vui lòng nhập đầy đủ hai giá trị và áp suất khí quyển.",
+    pressureErr:"Áp suất khí quyển không hợp lý.",
+    invalid:"Không tìm được trạng thái không khí hợp lệ từ cặp số liệu này.",
+    dependent:"Hai thông số đã chọn có thể không độc lập hoặc không đủ để xác định duy nhất trạng thái không khí.",
+    supersat:"Trạng thái tính được vượt quá bão hòa RH = 100%.",
+    condensation:(dp)=>`Điểm sương là <strong>${dp}°C</strong>. Bề mặt thấp hơn nhiệt độ này có nguy cơ đọng sương.`,
+    nearSat:(dp)=>`Không khí rất gần bão hòa. Bề mặt thấp hơn <strong>${dp}°C</strong> có nguy cơ ngưng tụ cao.`
+  },
+  en:{
+    title:"HVAC Psychrometric Calculator",
+    subtitle:"Select any 2 independent properties, enter their values, and calculate the complete air state.",
+    select1:"First property", select2:"Second property", value:"Value",
+    pressure:"Atmospheric pressure", pressureUnit:"kPa — default value is near sea level",
+    calc:"Calculate", results:"Results",
+    defaultStatus:"Select two properties and enter their values.",
+    footer:"<strong>Note:</strong> Any two properties may be selected. Some pairs are not mathematically independent, such as <strong>Dew point + Vapor pressure</strong> or <strong>Humidity ratio W + Vapor pressure</strong>. In that case, the calculator will report that the air state cannot be uniquely determined.",
+    duplicate:"The two dropdowns must contain different properties.",
+    fill:"Please enter both values and the atmospheric pressure.",
+    pressureErr:"Atmospheric pressure is outside a reasonable range.",
+    invalid:"No valid air state could be found from these inputs.",
+    dependent:"The selected properties may not be independent or may not uniquely define the air state.",
+    supersat:"The calculated state exceeds RH = 100% saturation.",
+    condensation:(dp)=>`The dew point is <strong>${dp}°C</strong>. Surfaces below this temperature may develop condensation.`,
+    nearSat:(dp)=>`The air is close to saturation. Surfaces below <strong>${dp}°C</strong> have a high condensation risk.`
+  }
+};
+
+const props = {
+  db:{vi:"Nhiệt độ khô DB",en:"Dry-bulb temperature DB",unit:"°C",def:25},
+  wb:{vi:"Nhiệt độ bầu ướt WB",en:"Wet-bulb temperature WB",unit:"°C",def:19.5},
+  dp:{vi:"Điểm sương DP",en:"Dew point DP",unit:"°C",def:16.7},
+  rh:{vi:"Độ ẩm tương đối RH",en:"Relative humidity RH",unit:"%",def:60},
+  w:{vi:"Độ chứa ẩm W",en:"Humidity ratio W",unit:"g/kg dry air",def:11.9},
+  h:{vi:"Enthalpy h",en:"Enthalpy h",unit:"kJ/kg dry air",def:55.4},
+  pv:{vi:"Áp suất hơi nước Pv",en:"Water vapor pressure Pv",unit:"kPa",def:1.90},
+  v:{vi:"Thể tích riêng v",en:"Specific volume v",unit:"m³/kg dry air",def:0.858},
+  rho:{vi:"Mật độ không khí ẩm",en:"Moist-air density",unit:"kg/m³",def:1.18},
+  ah:{vi:"Độ ẩm tuyệt đối",en:"Absolute humidity",unit:"g/m³ moist air",def:13.8}
+};
+const order=["db","wb","dp","rh","w","h","pv","v","rho","ah"];
+let lang="vi";
+
+function pws(T){
+  const Tk=T+273.15;
+  let lnP;
+  if(T>=0){
+    lnP=-5.8002206e3/Tk+1.3914993-4.8640239e-2*Tk+4.1764768e-5*Tk*Tk-1.4452093e-8*Tk*Tk*Tk+6.5459673*Math.log(Tk);
+  }else{
+    lnP=-5.6745359e3/Tk+6.3925247-9.677843e-3*Tk+6.2215701e-7*Tk*Tk+2.0747825e-9*Tk*Tk*Tk-9.484024e-13*Math.pow(Tk,4)+4.1635019*Math.log(Tk);
+  }
+  return Math.exp(lnP)/1000;
+}
+function pvFromW(W,P){return P*W/(0.621945+W)}
+function wFromPv(Pv,P){return 0.621945*Pv/(P-Pv)}
+function hFrom(T,W){return 1.006*T+W*(2501+1.86*T)}
+function vFrom(T,W,P){return 0.287042*(T+273.15)*(1+1.607858*W)/P}
+function rhFrom(T,W,P){return 100*pvFromW(W,P)/pws(T)}
+function dpFromPv(Pv){
+  let lo=-90,hi=100;
+  for(let i=0;i<100;i++){const m=(lo+hi)/2;(pws(m)>Pv?hi=m:lo=m)}
+  return (lo+hi)/2
+}
+function wFromTwb(Tdb,Twb,P){
+  const Ws=wFromPv(pws(Twb),P);
+  return ((2501-2.326*Twb)*Ws-1.006*(Tdb-Twb))/(2501+1.86*Tdb-4.186*Twb)
+}
+function wbFrom(T,W,P){
+  const dp=dpFromPv(pvFromW(W,P));
+  let lo=Math.max(-90,dp),hi=T;
+  for(let i=0;i<90;i++){
+    const m=(lo+hi)/2;
+    if(wFromTwb(T,m,P)>W) hi=m; else lo=m;
+  }
+  return (lo+hi)/2
+}
+function allValues(T,W,P){
+  const pv=pvFromW(W,P), v=vFrom(T,W,P);
+  return {
+    db:T, wb:wbFrom(T,W,P), dp:dpFromPv(pv), rh:rhFrom(T,W,P),
+    w:W*1000, h:hFrom(T,W), pv:pv, v:v,
+    rho:(1+W)/v, ah:(W/v)*1000
+  }
+}
+function scaledResidual(key,calc,target){
+  const scales={db:20,wb:20,dp:20,rh:50,w:10,h:50,pv:2,v:.2,rho:.3,ah:10};
+  return (calc-target)/(scales[key]||1)
+}
+function norm2(a,b){return Math.sqrt(a*a+b*b)}
+
+function solveState(k1,t1,k2,t2,P){
+  const starts=[
+    [25,0.012],[30,0.018],[20,0.008],[10,0.005],[35,0.025],
+    [0,0.003],[45,0.035],[-10,0.001]
+  ];
+  if(k1==="db") starts.unshift([t1,0.012]);
+  if(k2==="db") starts.unshift([t2,0.012]);
+  if(k1==="w") starts.unshift([25,Math.max(1e-7,t1/1000)]);
+  if(k2==="w") starts.unshift([25,Math.max(1e-7,t2/1000)]);
+  if(k1==="dp") starts.unshift([Math.max(t1+5,20),wFromPv(pws(t1),P)]);
+  if(k2==="dp") starts.unshift([Math.max(t2+5,20),wFromPv(pws(t2),P)]);
+
+  let best=null;
+  for(const st of starts){
+    let T=st[0], y=Math.log(Math.max(st[1],1e-8));
+    let last=1e9;
+    for(let iter=0;iter<100;iter++){
+      const W=Math.exp(y);
+      if(T<-90||T>120||W>0.3) break;
+      let vals;
+      try{vals=allValues(T,W,P)}catch(e){break}
+      const f1=scaledResidual(k1,vals[k1],t1);
+      const f2=scaledResidual(k2,vals[k2],t2);
+      const n=norm2(f1,f2);
+      if(!best||n<best.n) best={T,W,n};
+      if(n<1e-8) return {T,W};
+
+      const dT=1e-4*Math.max(1,Math.abs(T));
+      const dy=1e-4;
+      const vT=allValues(T+dT,W,P);
+      const vy=allValues(T,Math.exp(y+dy),P);
+      const a=(scaledResidual(k1,vT[k1],t1)-f1)/dT;
+      const c=(scaledResidual(k2,vT[k2],t2)-f2)/dT;
+      const b=(scaledResidual(k1,vy[k1],t1)-f1)/dy;
+      const d=(scaledResidual(k2,vy[k2],t2)-f2)/dy;
+      const det=a*d-b*c;
+      if(!Number.isFinite(det)||Math.abs(det)<1e-10) break;
+      let stepT=(-f1*d+b*f2)/det;
+      let stepY=(-a*f2+c*f1)/det;
+      const maxT=15,maxY=1.5;
+      stepT=Math.max(-maxT,Math.min(maxT,stepT));
+      stepY=Math.max(-maxY,Math.min(maxY,stepY));
+
+      let accepted=false;
+      for(const fac of [1,.5,.25,.1,.05]){
+        const Tn=T+fac*stepT, yn=y+fac*stepY, Wn=Math.exp(yn);
+        if(Tn<-90||Tn>120||Wn<=0||Wn>0.3) continue;
+        let nv;
+        try{nv=allValues(Tn,Wn,P)}catch(e){continue}
+        const nn=norm2(scaledResidual(k1,nv[k1],t1),scaledResidual(k2,nv[k2],t2));
+        if(nn<n){T=Tn;y=yn;last=nn;accepted=true;break}
+      }
+      if(!accepted||Math.abs(last-n)<1e-12) break;
+    }
+  }
+  if(best&&best.n<1e-5) return {T:best.T,W:best.W};
+  if(best&&best.n<1e-2) return {T:best.T,W:best.W,approx:true};
+  throw new Error(i18n[lang].dependent);
+}
+
+function fmt(key,x){
+  const d={db:2,wb:2,dp:2,rh:2,w:3,h:3,pv:4,v:4,rho:4,ah:3}[key]??2;
+  return Number.isFinite(x)?x.toFixed(d):"—";
+}
+function renderOptions(){
+  const p1=$("prop1"),p2=$("prop2");
+  const s1=p1.value||"db",s2=p2.value||"rh";
+  p1.innerHTML="";p2.innerHTML="";
+  for(const k of order){
+    for(const sel of [p1,p2]){
+      const o=document.createElement("option");
+      o.value=k;o.textContent=props[k][lang];sel.appendChild(o);
+    }
+  }
+  p1.value=s1;p2.value=s2;
+}
+function updateUnits(reset=false){
+  const k1=$("prop1").value,k2=$("prop2").value;
+  $("unit1").textContent=props[k1].unit;$("unit2").textContent=props[k2].unit;
+  if(reset){$("value1").value=props[k1].def;$("value2").value=props[k2].def}
+}
+function renderResults(vals){
+  const box=$("results");box.innerHTML="";
+  for(const k of order){
+    const m=document.createElement("div");m.className="metric";
+    m.innerHTML=`<div class="k">${props[k][lang]}</div><div><span class="v">${fmt(k,vals[k])}</span><span class="u">${props[k].unit}</span></div>`;
+    box.appendChild(m);
+  }
+}
+function applyLang(l){
+  lang=l;document.documentElement.lang=l;
+  const t=i18n[l];
+  $("title").textContent=t.title;$("subtitle").textContent=t.subtitle;
+  $("labelSelect1").textContent=t.select1;$("labelSelect2").textContent=t.select2;
+  $("labelValue1").textContent=t.value;$("labelValue2").textContent=t.value;
+  $("pressureLabel").textContent=t.pressure;$("pressureUnit").textContent=t.pressureUnit;
+  $("calc").textContent=t.calc;$("resultTitle").textContent=t.results;
+  $("footer").innerHTML=t.footer;
+  renderOptions();updateUnits(false);calculate();
+}
+function calculate(){
+  const e=$("error");e.style.display="none";e.textContent="";
+  try{
+    const k1=$("prop1").value,k2=$("prop2").value;
+    const t1=parseFloat($("value1").value),t2=parseFloat($("value2").value),P=parseFloat($("pressure").value);
+    if(k1===k2) throw new Error(i18n[lang].duplicate);
+    if(!Number.isFinite(t1)||!Number.isFinite(t2)||!Number.isFinite(P)) throw new Error(i18n[lang].fill);
+    if(P<20||P>120) throw new Error(i18n[lang].pressureErr);
+    const sol=solveState(k1,t1,k2,t2,P);
+    const vals=allValues(sol.T,sol.W,P);
+    if(vals.rh>100.05||vals.rh<=0) throw new Error(i18n[lang].supersat);
+    renderResults(vals);
+    const s=$("status"),dp=fmt("dp",vals.dp);
+    if(vals.rh>90){s.className="status warn";s.innerHTML=i18n[lang].nearSat(dp)}
+    else{s.className="status ok";s.innerHTML=i18n[lang].condensation(dp)}
+  }catch(err){
+    e.textContent=err.message||i18n[lang].invalid;e.style.display="block";
+  }
+}
+
+$("prop1").addEventListener("change",()=>updateUnits(true));
+$("prop2").addEventListener("change",()=>updateUnits(true));
+$("language").addEventListener("change",()=>applyLang($("language").value));
+$("calc").addEventListener("click",calculate);
+
+renderOptions();
+$("prop1").value="db";$("prop2").value="rh";
+updateUnits(true);
+applyLang("vi");
+</script>
+
+<div style="text-align:center;margin-top:18px;padding:14px 8px;color:#64748b;
+font-size:13px;line-height:1.6;border-top:1px solid #dbe3ee">
+<strong>Developed by Trong Ngoc</strong><br>
+<span>Phát triển bởi Trong Ngọc</span>
+</div>
+
+</body>
+</html>
